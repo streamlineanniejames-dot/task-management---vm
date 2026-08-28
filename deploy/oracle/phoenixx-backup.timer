@@ -1,0 +1,25 @@
+# Phoenixx OS — nightly backup schedule.
+#
+# Enable:  sudo systemctl enable --now phoenixx-backup.timer
+# Check:   systemctl list-timers phoenixx-backup.timer
+# Logs:    journalctl -u phoenixx-backup
+
+[Unit]
+Description=Nightly Phoenixx OS backup
+Documentation=file:///opt/phoenixx/deploy/oracle/README.md
+
+[Timer]
+# 03:20 local time. Off the hour on purpose — everything else on the internet
+# runs at :00, and this box has one core.
+OnCalendar=*-*-* 03:20:00
+
+# Spread the actual start over five minutes so a fleet of these would not all
+# hit object storage at once.
+RandomizedDelaySec=300
+
+# The instance is not always on, and a missed night is the night you needed it.
+# This runs the backup shortly after boot if the scheduled one was skipped.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

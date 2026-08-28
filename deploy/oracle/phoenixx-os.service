@@ -1,0 +1,66 @@
+# Phoenixx OS — the single application process.
+#
+# Installed to /etc/systemd/system/phoenixx-os.service by setup.sh.
+#
+# Node is invoked directly rather than through `npm start`, so systemd supervises
+# the process that actually holds the port instead of an npm wrapper that would
+# swallow signals and break the graceful shutdown in server/src/index.js.
+
+[Unit]
+Description=Phoenixx OS (API, web app, chat stream, job runner)
+Documentation=file:///opt/phoenixx/phoenixx-os/docs/DEPLOY.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=phoenixx
+Group=phoenixx
+
+# config.js resolves every path from the source file's own location, so the
+# working directory only matters for relative paths that the app never uses.
+WorkingDirectory=/opt/phoenixx/phoenixx-os/server
+ExecStart=/usr/bin/node /opt/phoenixx/phoenixx-os/server/src/index.js
+
+# Secrets and paths live here, not in a .env inside the deploy tree — a git
+# pull can never clobber them and the file is not world-readable.
+EnvironmentFile=/etc/phoenixx/phoenixx.env
+
+# index.js traps SIGTERM, stops the job runner and drains open connections
+# (including held-open SSE streams) before exiting.
+KillSignal=SIGTERM
+TimeoutStopSec=20
+Restart=always
+RestartSec=5
+
+# systemd's own journal is the log sink; the app writes one JSON object per line.
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=phoenixx-os
+
+# ---- Hardening -----------------------------------------------------------
+# The process needs exactly one writable location: the data directory holding
+# the SQLite file and the generated PDFs. Everything else is read-only to it.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/phoenixx
+# AF_NETLINK is not optional despite looking like it: glibc's getaddrinfo opens
+# a netlink socket to enumerate interfaces, and that is what Node's dns.lookup
+# uses. Without it every outbound call — SMTP, WhatsApp, Teams — fails to
+# resolve, while the app itself looks perfectly healthy.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=true
+LockPersonality=true
+
+# Binds on 4010 and is reached only through nginx on loopback, so it never
+# needs a privileged port.
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

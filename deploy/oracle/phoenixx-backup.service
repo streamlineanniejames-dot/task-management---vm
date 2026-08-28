@@ -1,0 +1,31 @@
+# Phoenixx OS — one backup run. Triggered by phoenixx-backup.timer, not enabled
+# on its own. Run it by hand any time with: sudo phoenixx-backup
+
+[Unit]
+Description=Phoenixx OS database and storage backup
+Documentation=file:///opt/phoenixx/deploy/oracle/README.md
+# No dependency on phoenixx-os.service: sqlite3's online backup API works
+# against a live database, and a backup is still worth taking if the app is down.
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/phoenixx-backup
+
+# Runs as root to read /etc/phoenixx/phoenixx.env (0640 root:phoenixx) and to
+# write into the data directory regardless of who owns what inside it.
+User=root
+
+# Never let a slow tar of a large storage directory pile up runs on top of
+# each other on a one-core instance.
+TimeoutStartSec=1800
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=phoenixx-backup
+
+# It only ever touches the data directory.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/phoenixx
